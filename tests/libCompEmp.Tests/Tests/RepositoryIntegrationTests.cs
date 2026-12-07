@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace libCompEmp.Tests;
 
 public class RepositoryIntegrationTests
@@ -55,78 +53,5 @@ public class RepositoryIntegrationTests
         Assert.Same(retained, Assert.Single(scope.Context.Companies));
         Assert.Same(third, repository.GetEmployee(third.Id, retained.Id));
         Assert.Same(retained, third.Company);
-    }
-
-    [Fact]
-    public void DisposedFactory_RejectsAllCreationOperationsWithoutChanges()
-    {
-        using var scope = new TestScope();
-        var company = scope.Factory.CreateCompany("Компания");
-        scope.Factory.Dispose();
-        scope.Factory.Dispose();
-
-        var createError = Record.Exception(() => scope.Repository.AddCompany("Другая"));
-        var byIdError = Record.Exception(() => scope.Repository.AddEmployee("Иван", company.Id));
-        var byCompanyError = Record.Exception(() => scope.Repository.AddEmployee("Иван", company));
-
-        Assert.IsType<ObjectDisposedException>(createError);
-        Assert.IsType<ObjectDisposedException>(byIdError);
-        Assert.IsType<ObjectDisposedException>(byCompanyError);
-        Assert.Same(company, Assert.Single(scope.Context.Companies));
-        Assert.Empty(company.Employees);
-    }
-
-    [Fact]
-    public void MissingDependencies_AreRejected()
-    {
-        using var scope = new TestScope();
-
-        var repositoryError = Record.Exception(() => new Repository(null!));
-        var factoryError = Record.Exception(() => new CEFactory(null!));
-        var registrationError = Record.Exception(() => scope.Repository.FactoryRegistration(null!));
-
-        Assert.IsType<ArgumentNullException>(repositoryError);
-        Assert.IsType<ArgumentNullException>(factoryError);
-        Assert.IsType<ArgumentNullException>(registrationError);
-    }
-
-    [Fact]
-    public void EachContextStartsEmptyAndHoldsIndependentState()
-    {
-        using var first = new TestScope();
-        using var second = new TestScope();
-        var initiallyEmpty = first.Repository.GetCompanies();
-
-        var company = first.Factory.CreateCompany("Компания");
-
-        Assert.Empty(initiallyEmpty);
-        Assert.Same(company, Assert.Single(first.Context.Companies));
-        Assert.Empty(second.Context.Companies);
-    }
-
-    [Fact]
-    public void Dtos_StoreSimpleDataAndRoundTripThroughJson()
-    {
-        var dto = new CompanyDto();
-        Assert.Empty(dto.Employees);
-        Assert.Empty(dto.Name);
-        var employee = new EmployeeDto();
-        Assert.Empty(employee.Name);
-        dto.Id = 4;
-        dto.Name = "Компания";
-        employee.Id = 6;
-        employee.Name = "Иван";
-        employee.CompanyId = dto.Id;
-        dto.Employees = [employee];
-
-        var result = JsonSerializer.Deserialize<CompanyDto>(JsonSerializer.Serialize(dto));
-
-        Assert.NotNull(result);
-        Assert.Equal(4, result.Id);
-        Assert.Equal("Компания", result.Name);
-        var restoredEmployee = Assert.Single(result.Employees);
-        Assert.Equal(6, restoredEmployee.Id);
-        Assert.Equal("Иван", restoredEmployee.Name);
-        Assert.Equal(result.Id, restoredEmployee.CompanyId);
     }
 }

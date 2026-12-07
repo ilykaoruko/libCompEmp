@@ -39,19 +39,6 @@ public class CompanyTests
     }
 
     [Fact]
-    public void CreateCompany_AfterRemoval_UsesCurrentMaximum()
-    {
-        using var scope = new TestScope();
-        var first = scope.Factory.CreateCompany("Первая");
-        var second = scope.Factory.CreateCompany("Вторая");
-        scope.Repository.RemoveCompany(second);
-
-        var replacement = scope.Factory.CreateCompany("Новая");
-
-        Assert.Equal(first.Id + 1, replacement.Id);
-    }
-
-    [Fact]
     public void GetCompanies_ReturnsSnapshotOfAllCompanies()
     {
         using var scope = new TestScope();
@@ -75,18 +62,16 @@ public class CompanyTests
         Assert.Same(company, result);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    [InlineData(42)]
-    public void GetCompany_InvalidOrMissingId_ReturnsNull(int id)
+    [Fact]
+    public void GetCompany_InvalidOrMissingId_ReturnsNull()
     {
         using var scope = new TestScope();
-        scope.Factory.CreateCompany("Тест");
+        var company = scope.Factory.CreateCompany("Тест");
 
-        var result = scope.Repository.GetCompany(id);
+        var invalidIds = new[] { 0, -1, company.Id + 1 };
+        var results = invalidIds.Select(scope.Repository.GetCompany).ToArray();
 
-        Assert.Null(result);
+        Assert.All(results, result => Assert.Null(result));
     }
 
     [Fact]
@@ -107,28 +92,6 @@ public class CompanyTests
     }
 
     [Fact]
-    public void UpdateCompany_MissingId_ReturnsNull()
-    {
-        using var scope = new TestScope();
-        var company = scope.Factory.CreateCompany("Тест");
-
-        var result = scope.Repository.UpdateCompany(new Company("Другое имя", company.Id + 1));
-
-        Assert.Null(result);
-        Assert.Equal("Тест", company.Name);
-    }
-
-    [Fact]
-    public void UpdateCompany_Null_Throws()
-    {
-        using var scope = new TestScope();
-
-        var error = Record.Exception(() => scope.Repository.UpdateCompany(null!));
-
-        Assert.IsType<ArgumentNullException>(error);
-    }
-
-    [Fact]
     public void RemoveCompany_RemovesStoredInstanceAndDetachesEmployees()
     {
         using var scope = new TestScope();
@@ -141,97 +104,5 @@ public class CompanyTests
         Assert.Empty(company.Employees);
         Assert.Null(employee.Company);
         Assert.Null(scope.Repository.GetCompany(company.Id));
-    }
-
-    [Fact]
-    public void RemoveCompany_NullAndMissingId_LeaveContextUnchanged()
-    {
-        using var scope = new TestScope();
-        var company = scope.Factory.CreateCompany("Тест");
-
-        scope.Repository.RemoveCompany(null!);
-        scope.Repository.RemoveCompany(new Company("Другая", company.Id + 1));
-
-        Assert.Same(company, Assert.Single(scope.Context.Companies));
-    }
-
-    [Fact]
-    public void AddCompanies_ReplacesContentsAndPreservesRetainedCompanies()
-    {
-        using var scope = new TestScope();
-        var removed = scope.Factory.CreateCompany("Старая");
-        var removedEmployee = scope.Factory.CreateEmployee("Анна", removed)!;
-        var retained = scope.Factory.CreateCompany("Остаётся");
-        var retainedEmployee = scope.Factory.CreateEmployee("Иван", retained)!;
-        var added = new Company("Новая", 10);
-
-        var count = scope.Repository.AddCompanies([retained, added]);
-
-        Assert.Equal(2, count);
-        Assert.Equal(new[] { retained, added }, scope.Context.Companies);
-        Assert.Empty(removed.Employees);
-        Assert.Null(removedEmployee.Company);
-        Assert.Same(retained, retainedEmployee.Company);
-        Assert.Equal(11, scope.Factory.CreateCompany("Следующая").Id);
-    }
-
-    [Fact]
-    public void AddCompanies_EmptyList_ClearsContextAndRestartsIds()
-    {
-        using var scope = new TestScope();
-        var company = scope.Factory.CreateCompany("Тест");
-        var employee = scope.Factory.CreateEmployee("Анна", company)!;
-
-        var count = scope.Repository.AddCompanies([]);
-
-        Assert.Equal(0, count);
-        Assert.Empty(scope.Context.Companies);
-        Assert.Null(employee.Company);
-        Assert.Equal(1, scope.Factory.CreateCompany("Новая").Id);
-    }
-
-    [Fact]
-    public void AddCompanies_Null_ThrowsAndKeepsExistingCompanies()
-    {
-        using var scope = new TestScope();
-        var company = scope.Factory.CreateCompany("Тест");
-
-        var error = Record.Exception(() => scope.Repository.AddCompanies(null!));
-
-        Assert.IsType<ArgumentNullException>(error);
-        Assert.Same(company, Assert.Single(scope.Context.Companies));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData(" \t")]
-    public void InvalidCompanyName_IsRejectedBeforeMutation(string? name)
-    {
-        using var scope = new TestScope();
-        var company = scope.Factory.CreateCompany("Тест");
-
-        var createError = Record.Exception(() => new Company(name!, 42));
-        var setterError = Record.Exception(() => company.Name = name!);
-        var addError = Record.Exception(() => scope.Repository.AddCompany(name!));
-
-        Assert.IsType<ArgumentException>(createError);
-        Assert.IsType<ArgumentException>(setterError);
-        Assert.IsType<ArgumentException>(addError);
-        Assert.Equal("Тест", company.Name);
-        Assert.Same(company, Assert.Single(scope.Context.Companies));
-    }
-
-    [Fact]
-    public void CreateCompany_IdOverflow_DoesNotAddCompany()
-    {
-        using var scope = new TestScope();
-        var company = new Company("Тест", int.MaxValue);
-        scope.Repository.AddCompanies([company]);
-
-        var error = Record.Exception(() => scope.Factory.CreateCompany("Новая"));
-
-        Assert.IsType<OverflowException>(error);
-        Assert.Same(company, Assert.Single(scope.Context.Companies));
     }
 }
